@@ -1,0 +1,89 @@
+# Jenkins Configuration as Code. Secrets come from container env vars and from the
+# env files mounted at /run/envfiles (created by bootstrap.sh, never committed).
+jenkins:
+  systemMessage: "Proyecto Integrador - GPDS (configurado con JCasC)"
+  numExecutors: 2
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: "admin"
+          password: "${JENKINS_ADMIN_PASSWORD}"
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+
+unclassified:
+  location:
+    url: "${JENKINS_URL}"
+
+credentials:
+  system:
+    domainCredentials:
+      - credentials:
+          - usernamePassword:
+              scope: GLOBAL
+              id: "github-token"
+              description: "GitHub user + token"
+              username: "${GITHUB_USER}"
+              password: "${GITHUB_TOKEN}"
+          - file:
+              scope: GLOBAL
+              id: "p1-test-env"
+              fileName: "p1-test.env"
+              secretBytes: "${base64:${readFile:/run/envfiles/p1-test.env}}"
+          - file:
+              scope: GLOBAL
+              id: "p1-prod-env"
+              fileName: "p1-prod.env"
+              secretBytes: "${base64:${readFile:/run/envfiles/p1-prod.env}}"
+          - file:
+              scope: GLOBAL
+              id: "p2-test-env"
+              fileName: "p2-test.env"
+              secretBytes: "${base64:${readFile:/run/envfiles/p2-test.env}}"
+          - file:
+              scope: GLOBAL
+              id: "p2-prod-env"
+              fileName: "p2-prod.env"
+              secretBytes: "${base64:${readFile:/run/envfiles/p2-prod.env}}"
+          - file:
+              scope: GLOBAL
+              id: "p3-test-env"
+              fileName: "p3-test.env"
+              secretBytes: "${base64:${readFile:/run/envfiles/p3-test.env}}"
+          - file:
+              scope: GLOBAL
+              id: "p3-prod-env"
+              fileName: "p3-prod.env"
+              secretBytes: "${base64:${readFile:/run/envfiles/p3-prod.env}}"
+
+# 3 projects x 3 branches = 9 pipeline jobs. Each one is triggered by the GitHub push webhook
+# (/github-webhook/) and runs <project>/Jenkinsfile from its own branch.
+jobs:
+  - script: |
+      def repo = System.getenv('REPO_URL')
+      def useCreds = System.getenv('GITHUB_TOKEN') != 'none'
+      ['p1-biblioteca': 'p1', 'p2-veterinaria': 'p2', 'p3-taller': 'p3'].each { dir, short ->
+        ['develop', 'test', 'prod'].each { br ->
+          pipelineJob(short + '-' + br) {
+            description('Pipeline de ' + dir + ' sobre la rama ' + br)
+            triggers { githubPush() }
+            definition {
+              cpsScm {
+                scm {
+                  git {
+                    remote {
+                      url(repo)
+                      if (useCreds) { credentials('github-token') }
+                    }
+                    branches('*/' + br)
+                  }
+                }
+                scriptPath(dir + '/Jenkinsfile')
+                lightweight(false)
+              }
+            }
+          }
+        }
+      }
