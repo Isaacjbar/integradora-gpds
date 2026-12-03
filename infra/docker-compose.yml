@@ -1,0 +1,97 @@
+# Base infrastructure on the EC2: one MySQL 8 (6 databases), one nginx reverse proxy,
+# certbot (Let's Encrypt) and Jenkins. Only 80, 443, 3306 and 8080 are published on the host.
+# Each project/environment gets its own isolated network; mysql and nginx join all of them.
+name: infra
+
+x-env-nets: &env-nets
+  net-p1-test: {}
+  net-p1-prod: {}
+  net-p2-test: {}
+  net-p2-prod: {}
+  net-p3-test: {}
+  net-p3-prod: {}
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_PW_P1_TEST: ${MYSQL_PW_P1_TEST}
+      MYSQL_PW_P1_PROD: ${MYSQL_PW_P1_PROD}
+      MYSQL_PW_P2_TEST: ${MYSQL_PW_P2_TEST}
+      MYSQL_PW_P2_PROD: ${MYSQL_PW_P2_PROD}
+      MYSQL_PW_P3_TEST: ${MYSQL_PW_P3_TEST}
+      MYSQL_PW_P3_PROD: ${MYSQL_PW_P3_PROD}
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./mysql/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    ports:
+      - "3306:3306"
+    networks: *env-nets
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: proxy
+    restart: unless-stopped
+    environment:
+      DOMAIN_PROD: ${DOMAIN_PROD}
+      DOMAIN_TEST: ${DOMAIN_TEST}
+    volumes:
+      - ./nginx/nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./nginx/inc:/etc/nginx/templates-inc:ro
+      - ./nginx/landing:/usr/share/nginx/landing:ro
+      - certs:/etc/letsencrypt:ro
+      - certbot_www:/var/www/certbot:ro
+    ports:
+      - "80:80"
+      - "443:443"
+    # reload every 6h so renewed certificates are picked up
+    command: >
+      /bin/sh -c 'while :; do sleep 6h; nginx -s reload; done & exec /docker-entrypoint.sh nginx -g "daemon off;"'
+    networks: *env-nets
+
+  certbot:
+    image: certbot/certbot:latest
+    container_name: certbot
+    restart: unless-stopped
+    volumes:
+      - certs:/etc/letsencrypt
+      - certbot_www:/var/www/certbot
+    entrypoint: /bin/sh -c 'trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot --quiet; sleep 12h & wait $${!}; done'
+    networks: [ci]
+
+  jenkins:
+    build: ./jenkins
+    container_name: jenkins
+    user: root
+    restart: unless-stopped
+    environment:
+      JENKINS_ADMIN_PASSWORD: ${JENKINS_ADMIN_PASSWORD}
+      GITHUB_USER: ${GITHUB_USER}
+      GITHUB_TOKEN: ${GITHUB_TOKEN}
+      REPO_URL: ${REPO_URL}
+      JENKINS_URL: ${JENKINS_URL}
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${ENVFILES_DIR}:/run/envfiles:ro
+    ports:
+      - "8080:8080"
+    networks: [ci]
+
+networks:
+  ci: {}
+  net-p1-test: { name: net-p1-test }
+  net-p1-prod: { name: net-p1-prod }
+  net-p2-test: { name: net-p2-test }
+  net-p2-prod: { name: net-p2-prod }
+  net-p3-test: { name: net-p3-test }
+  net-p3-prod: { name: net-p3-prod }
+
+volumes:
+  mysql_data: { name: mysql_data }
+  certs: { name: certs }
+  certbot_www: { name: certbot_www }
+  jenkins_home: { name: jenkins_home }
