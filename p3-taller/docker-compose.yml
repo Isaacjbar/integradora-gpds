@@ -1,0 +1,20 @@
+# Deploys one environment of p3-taller. Usage (Jenkins does this):
+#   ENV_NAME=test|prod ENV_FILE=/path/to/p3-<env>.env docker compose -f p3-taller/docker-compose.yml up -d --build
+# The network is created by infra/docker-compose.yml; nothing here publishes a host port.
+name: p3-${ENV_NAME}
+services:
+  back:
+    build: ./back
+    container_name: p3-${ENV_NAME}-back
+    env_file: ${ENV_FILE}
+    restart: unless-stopped
+    networks: [net]
+  front:
+    build: ./front
+    container_name: p3-${ENV_NAME}-front
+    restart: unless-stopped
+    networks: [net]
+networks:
+  net:
+    external: true
+    name: net-p3-${ENV_NAME}

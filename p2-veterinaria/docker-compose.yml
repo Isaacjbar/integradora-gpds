@@ -1,0 +1,20 @@
+# Deploys one environment of p2-veterinaria. Usage (Jenkins does this):
+#   ENV_NAME=test|prod ENV_FILE=/path/to/p2-<env>.env docker compose -f p2-veterinaria/docker-compose.yml up -d --build
+# The network is created by infra/docker-compose.yml; nothing here publishes a host port.
+name: p2-${ENV_NAME}
+services:
+  back:
+    build: ./back
+    container_name: p2-${ENV_NAME}-back
+    env_file: ${ENV_FILE}
+    restart: unless-stopped
+    networks: [net]
+  front:
+    build: ./front
+    container_name: p2-${ENV_NAME}-front
+    restart: unless-stopped
+    networks: [net]
+networks:
+  net:
+    external: true
+    name: net-p2-${ENV_NAME}

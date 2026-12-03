@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Proyecto Integrador · Gestión del Proceso de Desarrollo de Software</title>
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; background: #f4f6f8; color: #1f2933; }
+    main { max-width: 860px; margin: 0 auto; padding: 40px 18px; }
+    h1 { margin: 0 0 6px; } p { color: #6b7785; }
+    .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin-top: 24px; }
+    a.card { display: block; text-decoration: none; color: inherit; background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 18px; border-top: 5px solid var(--c); }
+    a.card:hover { box-shadow: 0 4px 14px rgba(0,0,0,.08); }
+    a.card b { display: block; font-size: 18px; color: var(--c); } small { color: #6b7785; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Proyecto Integrador</h1>
+  <p>Tres aplicaciones en un solo EC2: Docker, Jenkins, nginx con HTTPS y MySQL 8.</p>
+  <div class="grid">
+    <a class="card" style="--c:#0f766e" href="/front-1/"><b>BiblioTeca</b><small>Libros y préstamos</small></a>
+    <a class="card" style="--c:#1d4ed8" href="/front-2/"><b>VetCita</b><small>Citas veterinarias</small></a>
+    <a class="card" style="--c:#b45309" href="/front-3/"><b>TallerPro</b><small>Órdenes de taller</small></a>
+  </div>
+</main>
+</body>
+</html>
