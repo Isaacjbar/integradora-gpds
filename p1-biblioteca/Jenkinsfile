@@ -1,0 +1,51 @@
+// Pipeline for p1-biblioteca. One Jenkins job per branch: p1-develop, p1-test, p1-prod.
+// develop: tests only. test / prod: tests + deploy with that environment's credentials.
+pipeline {
+  agent any
+  options { disableConcurrentBuilds(); timestamps() }
+  environment {
+    PROJECT_DIR = 'p1-biblioteca'
+    SHORT = 'p1'
+  }
+  stages {
+    stage('Checkout info') {
+      steps {
+        script {
+          env.TARGET = env.JOB_NAME.tokenize('-').last()
+          echo "Project ${env.PROJECT_DIR} -> target ${env.TARGET}"
+          sh 'git log -1 --pretty=format:"%h %s (%an)"'
+        }
+      }
+    }
+    stage('Unit tests') {
+      steps {
+        sh 'docker build --target test -t ${SHORT}-tests:${BUILD_NUMBER} ${PROJECT_DIR}/back'
+      }
+      post { always { sh 'docker rmi -f ${SHORT}-tests:${BUILD_NUMBER} || true' } }
+    }
+    stage('Deploy') {
+      when { expression { env.TARGET in ['test', 'prod'] } }
+      steps {
+        withCredentials([file(credentialsId: "${env.SHORT}-${env.TARGET}-env", variable: 'ENV_FILE')]) {
+          sh 'ENV_NAME=${TARGET} docker compose -f ${PROJECT_DIR}/docker-compose.yml up -d --build'
+        }
+      }
+    }
+    stage('Smoke test') {
+      when { expression { env.TARGET in ['test', 'prod'] } }
+      steps {
+        sh '''
+          for i in $(seq 1 20); do
+            if docker exec ${SHORT}-${TARGET}-back wget -qO- http://localhost:3000/health | grep -q ok; then echo "API healthy"; exit 0; fi
+            sleep 3
+          done
+          echo "API did not become healthy"; docker logs --tail 40 ${SHORT}-${TARGET}-back; exit 1
+        '''
+      }
+    }
+  }
+  post {
+    success { echo "OK ${env.JOB_NAME}" }
+    failure { echo "FAILED ${env.JOB_NAME}" }
+  }
+}
